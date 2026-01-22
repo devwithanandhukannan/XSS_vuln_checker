@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "VulnScope",
+  "version": "1.0.0",
+  "description": "XSS Vulnerability Scanner",
+  
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "tabs"
+  ],
+  
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  
+  "background": {
+    "service_worker": "src/background/index.js"
+  },
+  
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": [
+        "src/content/SignalCollector.js",
+        "src/content/index.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ],
+  
+  "action": {
+    "default_popup": "src/popup/popup.html",
+    "default_title": "VulnScope - XSS Scanner"
+  }
+}

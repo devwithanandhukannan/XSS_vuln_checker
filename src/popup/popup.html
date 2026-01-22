@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VulnScope</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+
+  <!-- Header -->
+  <div class="header">
+    <h1>🛡️ VulnScope</h1>
+    <p class="subtitle">Advanced XSS Scanner</p>
+  </div>
+
+  <!-- Target URL -->
+  <div class="url-box">
+    <label>Target URL:</label>
+    <div id="currentUrl" class="url-text">Loading...</div>
+  </div>
+
+  <!-- Scan Settings -->
+  <div class="settings-box">
+    <div class="setting-row">
+      <label>Scan Level:</label>
+      <select id="scanLevel">
+        <option value="quick">Quick (Basic payloads)</option>
+        <option value="standard" selected>Standard (Recommended)</option>
+        <option value="deep">Deep (All payloads)</option>
+        <option value="expert">Expert (CSP bypass included)</option>
+      </select>
+    </div>
+    <div class="setting-row">
+      <label>Max Payloads per Param:</label>
+      <select id="maxPayloads">
+        <option value="5">5 (Fast)</option>
+        <option value="10" selected>10 (Balanced)</option>
+        <option value="25">25 (Thorough)</option>
+        <option value="50">50 (Comprehensive)</option>
+      </select>
+    </div>
+    <div class="setting-row checkbox-row">
+      <label>
+        <input type="checkbox" id="testForms" checked>
+        Test GET Forms
+      </label>
+      <label>
+        <input type="checkbox" id="detectFrameworks" checked>
+        Detect Frameworks
+      </label>
+    </div>
+  </div>
+
+  <!-- Scan Button -->
+  <div class="button-container">
+    <button id="scanBtn" class="scan-button">
+      🔍 Start Scan
+    </button>
+    <div id="payloadCount" class="payload-count">
+      Ready • 100+ payloads available
+    </div>
+  </div>
+
+  <!-- Status -->
+  <div id="status" class="status hidden">
+    <div class="status-icon">⏳</div>
+    <div class="status-text">Initializing...</div>
+  </div>
+
+  <!-- Progress -->
+  <div id="progress" class="progress-container hidden">
+    <div class="progress-bar">
+      <div id="progressFill" class="progress-fill"></div>
+    </div>
+    <div id="progressText" class="progress-text">0%</div>
+  </div>
+
+  <!-- Results -->
+  <div id="results" class="results hidden">
+
+    <!-- Summary Cards -->
+    <div class="summary">
+      <div class="summary-card critical">
+        <div class="summary-number" id="criticalCount">0</div>
+        <div class="summary-label">Critical</div>
+      </div>
+      <div class="summary-card high">
+        <div class="summary-number" id="highCount">0</div>
+        <div class="summary-label">High</div>
+      </div>
+      <div class="summary-card medium">
+        <div class="summary-number" id="mediumCount">0</div>
+        <div class="summary-label">Medium</div>
+      </div>
+      <div class="summary-card low">
+        <div class="summary-number" id="lowCount">0</div>
+        <div class="summary-label">Low</div>
+      </div>
+      <div class="summary-card info">
+        <div class="summary-number" id="infoCount">0</div>
+        <div class="summary-label">Info</div>
+      </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="findings">Findings</button>
+      <button class="tab-btn" data-tab="details">Details</button>
+      <button class="tab-btn" data-tab="payloads">Payloads</button>
+    </div>
+
+    <!-- Findings Tab -->
+    <div id="findingsTab" class="tab-content active">
+      <div class="findings-header">
+        <span id="findingsCount">0 findings</span>
+        <button id="exportBtn" class="export-button">📥 Export JSON</button>
+      </div>
+      <div id="findingsList" class="findings-list"></div>
+    </div>
+
+    <!-- Details Tab -->
+    <div id="detailsTab" class="tab-content hidden">
+      <div id="scanDetails" class="scan-details"></div>
+    </div>
+
+    <!-- Payloads Tab -->
+    <div id="payloadsTab" class="tab-content hidden">
+      <div id="payloadDetails" class="payload-details"></div>
+    </div>
+
+    <!-- Scan Stats -->
+    <div id="scanStats" class="scan-stats"></div>
+  </div>
+
+  <!-- No Vulnerabilities -->
+  <div id="noVulns" class="no-vulns hidden">
+    <div class="no-vulns-icon">✅</div>
+    <div class="no-vulns-text">No XSS vulnerabilities confirmed</div>
+    <div class="no-vulns-subtext">The page appears to be properly protected</div>
+  </div>
+
+  <!-- Error -->
+  <div id="error" class="error hidden">
+    <div class="error-icon">❌</div>
+    <div id="errorText" class="error-text">An error occurred</div>
+    <button id="retryBtn" class="retry-button">🔄 Retry</button>
+  </div>
+
+  <!-- Footer -->
+  <div class="footer">
+    <span>VulnScope v1.0</span>
+    <span id="frameworkInfo"></span>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
