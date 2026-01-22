@@ -1,325 +1,305 @@
 /**
- * VulnScope Popup UI
+ * VulnScope Popup
  */
 
-// DOM Elements
-const elements = {
-  currentUrl: document.getElementById('currentUrl'),
-  scanBtn: document.getElementById('scanBtn'),
-  status: document.getElementById('status'),
-  statusText: document.querySelector('.status-text'),
-  progress: document.getElementById('progress'),
-  progressFill: document.getElementById('progressFill'),
-  progressText: document.getElementById('progressText'),
-  results: document.getElementById('results'),
-  findingsList: document.getElementById('findingsList'),
-  scanStats: document.getElementById('scanStats'),
-  noVulns: document.getElementById('noVulns'),
-  error: document.getElementById('error'),
-  errorText: document.getElementById('errorText'),
-  exportBtn: document.getElementById('exportBtn'),
-  highCount: document.getElementById('highCount'),
-  mediumCount: document.getElementById('mediumCount'),
-  lowCount: document.getElementById('lowCount'),
-  infoCount: document.getElementById('infoCount')
+const $ = id => document.getElementById(id);
+
+let state = {
+  tabId: null,
+  tabUrl: '',
+  scanning: false,
+  report: null
 };
 
-// State
-let currentTabId = null;
-let isScanning = false;
-let lastReport = null;
+// ═══════════════════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════════════════
 
-// ═══════════════════════════════════════════════════════════
-// INITIALIZATION
-// ═══════════════════════════════════════════════════════════
+document.addEventListener('DOMContentLoaded', init);
 
-document.addEventListener('DOMContentLoaded', async () => {
+async function init() {
   // Get current tab
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  currentTabId = tab.id;
-  
-  // Display current URL
-  elements.currentUrl.textContent = tab.url;
-  
-  // Check if URL is scannable
-  if (!isScannableURL(tab.url)) {
-    elements.scanBtn.disabled = true;
-    elements.scanBtn.textContent = '⚠️ Cannot scan this page';
-    showError('Cannot scan chrome:// or extension pages');
+  state.tabId = tab.id;
+  state.tabUrl = tab.url;
+
+  // Show URL
+  $('targetUrl').textContent = truncate(tab.url, 50);
+  $('targetUrl').title = tab.url;
+
+  // Check if scannable
+  if (!tab.url.startsWith('http://') && !tab.url.startsWith('https://') && !tab.url.startsWith('file://')) {
+    $('scanBtn').disabled = true;
+    $('scanBtn').textContent = '⚠️ Cannot scan this page';
+    showError('Only HTTP/HTTPS/File pages can be scanned');
     return;
   }
-  
-  // Load any previous report
-  const stored = await chrome.storage.local.get('lastReport');
-  if (stored.lastReport && stored.lastReport.url === tab.url) {
-    lastReport = stored.lastReport;
-    displayResults(lastReport);
-  }
-  
-  // Set up event listeners
-  elements.scanBtn.addEventListener('click', startScan);
-  elements.exportBtn.addEventListener('click', exportReport);
-});
 
-// ═══════════════════════════════════════════════════════════
-// SCAN CONTROL
-// ═══════════════════════════════════════════════════════════
+  // Check if already scanning
+  const status = await chrome.runtime.sendMessage({ type: 'GET_SCAN_STATUS' });
+  if (status.isScanning) {
+    state.scanning = true;
+    $('scanBtn').disabled = true;
+    $('scanBtn').textContent = '🔄 Scanning...';
+    $('scanBtn').classList.add('scanning');
+    showStatus(status.status);
+    showProgress(status.progress);
+    startPolling();
+  }
+
+  // Load previous report
+  const data = await chrome.storage.local.get(['lastReport', 'lastScanUrl']);
+  if (data.lastReport && data.lastScanUrl === tab.url) {
+    state.report = data.lastReport;
+    showResults(data.lastReport);
+  }
+
+  // Event listeners
+  $('scanBtn').onclick = startScan;
+  $('exportBtn').onclick = exportReport;
+
+  // Listen for messages
+  chrome.runtime.onMessage.addListener(msg => {
+    if (msg.type === 'SCAN_PROGRESS') {
+      showStatus(msg.status);
+      showProgress(msg.percent);
+    }
+    if (msg.type === 'SCAN_COMPLETE') {
+      state.scanning = false;
+      state.report = msg.report;
+      resetButton();
+      hideStatus();
+      hideProgress();
+      showResults(msg.report);
+    }
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// SCAN
+// ═══════════════════════════════════════════════════════════════════
 
 async function startScan() {
-  if (isScanning) return;
-  
-  isScanning = true;
-  
-  // Update UI
-  elements.scanBtn.disabled = true;
-  elements.scanBtn.textContent = '🔄 Scanning...';
-  elements.scanBtn.classList.add('scanning');
-  
-  hideAllResults();
-  showStatus('Initializing scan...');
+  if (state.scanning) return;
+
+  state.scanning = true;
+  $('scanBtn').disabled = true;
+  $('scanBtn').textContent = '🔄 Scanning...';
+  $('scanBtn').classList.add('scanning');
+
+  hideAll();
+  showStatus('Starting scan...');
   showProgress(0);
-  
-  try {
-    // Send scan request to background
-    const response = await chrome.runtime.sendMessage({
-      type: 'START_SCAN',
-      tabId: currentTabId
-    });
-    
-    if (response.success) {
-      lastReport = response.report;
-      displayResults(response.report);
-    } else {
-      showError(response.error || 'Scan failed');
-    }
-    
-  } catch (error) {
-    console.error('Scan error:', error);
-    showError(error.message || 'Unknown error occurred');
-  }
-  
-  // Reset button
-  isScanning = false;
-  elements.scanBtn.disabled = false;
-  elements.scanBtn.textContent = '🔍 Start Scan';
-  elements.scanBtn.classList.remove('scanning');
-  
-  hideStatus();
-  hideProgress();
-}
 
-// ═══════════════════════════════════════════════════════════
-// RESULTS DISPLAY
-// ═══════════════════════════════════════════════════════════
-
-function displayResults(report) {
-  hideAllResults();
-  
-  if (!report || !report.findings) {
-    showError('Invalid report data');
-    return;
-  }
-  
-  const findings = report.findings;
-  
-  // Count by severity
-  const counts = {
-    high: 0,
-    medium: 0,
-    low: 0,
-    info: 0
+  const settings = {
+    scanLevel: $('scanLevel').value,
+    maxPayloadsPerParam: parseInt($('maxPayloads').value)
   };
+
+  // Start scan in background
+  chrome.runtime.sendMessage({
+    type: 'START_SCAN',
+    tabId: state.tabId,
+    settings
+  });
+
+  // Start polling
+  startPolling();
+}
+
+let pollTimer = null;
+
+function startPolling() {
+  if (pollTimer) return;
   
-  findings.forEach(f => {
-    const severity = (f.severity || 'INFO').toLowerCase();
-    if (counts.hasOwnProperty(severity)) {
-      counts[severity]++;
+  pollTimer = setInterval(async () => {
+    const status = await chrome.runtime.sendMessage({ type: 'GET_SCAN_STATUS' });
+    
+    if (!status.isScanning) {
+      stopPolling();
+      state.scanning = false;
+      resetButton();
+      hideStatus();
+      hideProgress();
+      
+      if (status.report) {
+        state.report = status.report;
+        showResults(status.report);
+      }
     } else {
-      counts.info++;
+      showStatus(status.status);
+      showProgress(status.progress);
     }
-  });
-  
-  // Update summary cards
-  elements.highCount.textContent = counts.high;
-  elements.mediumCount.textContent = counts.medium;
-  elements.lowCount.textContent = counts.low;
-  elements.infoCount.textContent = counts.info;
-  
-  // Check if any findings
-  if (findings.length === 0) {
-    elements.noVulns.classList.remove('hidden');
-    showScanStats(report);
-    return;
-  }
-  
-  // Display findings
-  elements.findingsList.innerHTML = '';
-  
-  findings.forEach((finding, index) => {
-    const item = createFindingItem(finding, index);
-    elements.findingsList.appendChild(item);
-  });
-  
-  // Show stats
-  showScanStats(report);
-  
-  // Show results section
-  elements.results.classList.remove('hidden');
+  }, 500);
 }
 
-function createFindingItem(finding, index) {
-  const severity = (finding.severity || 'INFO').toLowerCase();
-  
-  const item = document.createElement('div');
-  item.className = `finding-item ${severity}`;
-  
-  let detailsHTML = '';
-  
-  if (finding.parameter) {
-    detailsHTML += `<p><strong>Parameter:</strong> <code>${escapeHtml(finding.parameter)}</code></p>`;
+function stopPolling() {
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
   }
-  
-  if (finding.payload) {
-    detailsHTML += `<p><strong>Payload:</strong> <code>${escapeHtml(finding.payload)}</code></p>`;
-  }
-  
-  if (finding.context) {
-    detailsHTML += `<p><strong>Context:</strong> ${escapeHtml(finding.context)}</p>`;
-  }
-  
-  if (finding.description) {
-    detailsHTML += `<p>${escapeHtml(finding.description)}</p>`;
-  }
-  
-  if (finding.evidence) {
-    if (finding.evidence.executed) {
-      detailsHTML += `<p><strong>✓ XSS Executed:</strong> Payload triggered successfully</p>`;
-    }
-  }
-  
-  item.innerHTML = `
-    <div class="finding-header">
-      <span class="finding-type">${escapeHtml(finding.type || 'Unknown')}</span>
-      <span class="finding-severity">${escapeHtml(finding.severity || 'INFO')}</span>
-    </div>
-    <div class="finding-details">
-      ${detailsHTML}
-    </div>
-  `;
-  
-  return item;
 }
 
-function showScanStats(report) {
-  const stats = report.testsSummary || {};
-  const startTime = report.startTime ? new Date(report.startTime) : null;
-  const endTime = report.endTime ? new Date(report.endTime) : null;
-  
-  let duration = 'N/A';
-  if (startTime && endTime) {
-    const ms = endTime - startTime;
-    duration = `${(ms / 1000).toFixed(1)}s`;
-  }
-  
-  elements.scanStats.innerHTML = `
-    <p><strong>Scan Statistics:</strong></p>
-    <p>Parameters tested: <span>${stats.totalParams || 0}</span></p>
-    <p>Payloads tried: <span>${stats.totalPayloads || 0}</span></p>
-    <p>Reflections found: <span>${stats.reflectionsFound || 0}</span></p>
-    <p>XSS confirmed: <span>${stats.xssConfirmed || 0}</span></p>
-    <p>Duration: <span>${duration}</span></p>
-  `;
-  
-  elements.scanStats.classList.remove('hidden');
-}
-
-// ═══════════════════════════════════════════════════════════
-// UI HELPERS
-// ═══════════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════════════════════
+// UI
+// ═══════════════════════════════════════════════════════════════════
 
 function showStatus(text) {
-  elements.statusText.textContent = text;
-  elements.status.classList.remove('hidden');
+  $('statusText').textContent = text || 'Scanning...';
+  $('statusBox').classList.remove('hidden');
 }
 
 function hideStatus() {
-  elements.status.classList.add('hidden');
+  $('statusBox').classList.add('hidden');
 }
 
 function showProgress(percent) {
-  elements.progressFill.style.width = `${percent}%`;
-  elements.progressText.textContent = `${percent}%`;
-  elements.progress.classList.remove('hidden');
+  $('progressFill').style.width = percent + '%';
+  $('progressText').textContent = percent + '%';
+  $('progressBox').classList.remove('hidden');
 }
 
 function hideProgress() {
-  elements.progress.classList.add('hidden');
+  $('progressBox').classList.add('hidden');
 }
 
-function showError(message) {
-  elements.errorText.textContent = message;
-  elements.error.classList.remove('hidden');
+function showError(msg) {
+  $('errorText').textContent = msg;
+  $('errorBox').classList.remove('hidden');
 }
 
-function hideAllResults() {
-  elements.results.classList.add('hidden');
-  elements.noVulns.classList.add('hidden');
-  elements.error.classList.add('hidden');
-  elements.scanStats.classList.add('hidden');
+function hideAll() {
+  $('resultsBox').classList.add('hidden');
+  $('noVulns').classList.add('hidden');
+  $('errorBox').classList.add('hidden');
 }
 
-function isScannableURL(url) {
-  if (!url) return false;
-  return url.startsWith('http://') || 
-         url.startsWith('https://') || 
-         url.startsWith('file://');
+function resetButton() {
+  $('scanBtn').disabled = false;
+  $('scanBtn').textContent = '🔍 Start Scan';
+  $('scanBtn').classList.remove('scanning');
 }
 
-function escapeHtml(text) {
-  if (!text) return '';
-  const div = document.createElement('div');
-  div.textContent = String(text);
-  return div.innerHTML;
-}
+function showResults(report) {
+  hideAll();
 
-// ═══════════════════════════════════════════════════════════
-// EXPORT
-// ═══════════════════════════════════════════════════════════
+  const findings = report.findings || [];
 
-function exportReport() {
-  if (!lastReport) {
-    alert('No report to export');
+  // Count
+  let high = 0, medium = 0, low = 0, info = 0;
+  findings.forEach(f => {
+    const s = (f.severity || 'info').toLowerCase();
+    if (s === 'high') high++;
+    else if (s === 'medium') medium++;
+    else if (s === 'low') low++;
+    else info++;
+  });
+
+  $('highCount').textContent = high;
+  $('mediumCount').textContent = medium;
+  $('lowCount').textContent = low;
+  $('infoCount').textContent = info;
+
+  if (findings.length === 0) {
+    $('noVulns').classList.remove('hidden');
+    showStats(report);
     return;
   }
-  
-  const reportText = JSON.stringify(lastReport, null, 2);
-  const blob = new Blob([reportText], { type: 'application/json' });
+
+  // Render findings
+  const list = $('findingsList');
+  list.innerHTML = '';
+
+  // Sort by severity
+  const order = { high: 0, medium: 1, low: 2, info: 3 };
+  findings.sort((a, b) => {
+    return (order[(a.severity || 'info').toLowerCase()] || 3) -
+           (order[(b.severity || 'info').toLowerCase()] || 3);
+  });
+
+  findings.forEach(f => {
+    list.appendChild(createFinding(f));
+  });
+
+  showStats(report);
+  $('resultsBox').classList.remove('hidden');
+}
+
+function createFinding(f) {
+  const sev = (f.severity || 'info').toLowerCase();
+  const div = document.createElement('div');
+  div.className = `finding ${sev}`;
+
+  let details = '';
+
+  if (f.type === 'XSS') {
+    if (f.subtype) details += `<div><b>Type:</b> ${esc(f.subtype)}</div>`;
+    if (f.parameter) details += `<div><b>Param:</b> <code>${esc(f.parameter)}</code></div>`;
+    if (f.payload) details += `<div><b>Payload:</b> <code>${esc(truncate(f.payload, 40))}</code></div>`;
+    if (f.context) details += `<div><b>Context:</b> ${esc(f.context)}</div>`;
+    if (f.evidence?.executed) details += `<div class="confirmed">✓ XSS Executed!</div>`;
+    if (f.remediation) details += `<div><b>Fix:</b> ${esc(f.remediation)}</div>`;
+  } else if (f.type === 'DOM_SINK') {
+    details += `<div><b>Sink:</b> <code>${esc(f.sink)}</code></div>`;
+    if (f.description) details += `<div>${esc(f.description)}</div>`;
+  } else if (f.type === 'REFLECTION') {
+    details += `<div><b>Param:</b> <code>${esc(f.parameter)}</code></div>`;
+    if (f.description) details += `<div>${esc(f.description)}</div>`;
+  }
+
+  div.innerHTML = `
+    <div class="finding-header">
+      <span class="finding-type">${esc(f.type)}</span>
+      <span class="finding-severity">${esc(f.severity || 'INFO')}</span>
+    </div>
+    <div class="finding-details">${details}</div>
+  `;
+
+  // Copy payload on click
+  div.onclick = () => {
+    if (f.payload) {
+      navigator.clipboard.writeText(f.payload);
+      div.style.opacity = '0.5';
+      setTimeout(() => div.style.opacity = '1', 200);
+    }
+  };
+
+  return div;
+}
+
+function showStats(report) {
+  const s = report.testsSummary || {};
+  const duration = report.startTime && report.endTime
+    ? ((new Date(report.endTime) - new Date(report.startTime)) / 1000).toFixed(1) + 's'
+    : 'N/A';
+
+  $('statsBox').innerHTML = `
+    Params: <span>${s.totalParams || 0}</span> | 
+    Payloads: <span>${s.totalPayloads || 0}</span> | 
+    Reflections: <span>${s.reflectionsFound || 0}</span> | 
+    XSS: <span>${s.xssConfirmed || 0}</span> | 
+    Time: <span>${duration}</span>
+  `;
+}
+
+function exportReport() {
+  if (!state.report) return alert('No report');
+
+  const blob = new Blob([JSON.stringify(state.report, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
-  
   const a = document.createElement('a');
   a.href = url;
-  a.download = `vulnscope-report-${Date.now()}.json`;
+  a.download = `vulnscope-${Date.now()}.json`;
   a.click();
-  
   URL.revokeObjectURL(url);
 }
 
-// ═══════════════════════════════════════════════════════════
-// LISTEN FOR SCAN UPDATES (for progress)
-// ═══════════════════════════════════════════════════════════
+function truncate(s, n) {
+  return s && s.length > n ? s.slice(0, n) + '...' : s;
+}
 
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message.type === 'SCAN_PROGRESS') {
-    showProgress(message.percent);
-    if (message.status) {
-      showStatus(message.status);
-    }
-  }
-  
-  if (message.type === 'SCAN_COMPLETE') {
-    if (message.report) {
-      lastReport = message.report;
-      displayResults(message.report);
-    }
-  }
-});
+function esc(s) {
+  const d = document.createElement('div');
+  d.textContent = s || '';
+  return d.innerHTML;
+}

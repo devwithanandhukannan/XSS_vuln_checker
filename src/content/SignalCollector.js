@@ -1,176 +1,124 @@
 /**
- * SignalCollector - Captures page errors and XSS execution
+ * SignalCollector - Detects XSS execution
  */
 (function() {
   'use strict';
 
-  if (window.__vulnScopeSignalCollector) return;
+  if (window.__vulnScopeCollector) return;
 
-  class SignalCollector {
-    constructor() {
-      this.signals = {
-        jsErrors: [],
-        xssTriggered: [],
-        consoleErrors: [],
-        cspViolations: [],
-        reflections: []
-      };
+  const collector = {
+    xssTriggered: [],
+    markers: new Set(),
 
-      this.maxSignals = 100;
-      this.isActive = false;
-      this.xssMarkers = new Set();
-    }
-
-    start() {
-      if (this.isActive) return;
-      this.isActive = true;
-
-      this._installErrorHandler();
-      this._installCSPHandler();
-      this._installXSSDetector();
-
-      console.log('[VulnScope] SignalCollector active');
-    }
-
-    stop() {
-      this.isActive = false;
-    }
-
+    // Register a marker to watch for
     registerMarker(marker) {
-      this.xssMarkers.add(marker);
-    }
+      if (marker) this.markers.add(String(marker));
+    },
 
-    recordXSSExecution(marker, method) {
-      if (!this.isActive) return;
-
-      this._addSignal('xssTriggered', {
-        marker: marker,
+    // Record XSS execution
+    recordExecution(value, method) {
+      this.xssTriggered.push({
+        value: String(value).substring(0, 100),
         method: method,
-        url: window.location.href,
         timestamp: Date.now()
       });
-    }
+      console.warn('[VulnScope] XSS EXECUTED:', method, value);
+    },
 
-    checkReflection(marker) {
-      const html = document.documentElement.innerHTML;
-      const found = html.includes(marker);
-
-      if (found) {
-        const context = this._detectContext(marker, html);
-
-        this._addSignal('reflections', {
-          marker: marker,
-          found: true,
-          context: context,
-          encoded: this._isEncoded(marker, html),
-          url: window.location.href,
-          timestamp: Date.now()
-        });
+    // Check if value matches any marker
+    checkMarker(value) {
+      const str = String(value);
+      for (const marker of this.markers) {
+        if (str.includes(marker)) {
+          return marker;
+        }
       }
+      // Also check for common XSS indicators
+      if (str === '1' || str === 'XSS' || str === 'xss') {
+        return str;
+      }
+      return null;
+    },
 
-      return found;
-    }
+    // Get execution results
+    getExecutions() {
+      return this.xssTriggered;
+    },
 
-    getSignals() {
-      return { ...this.signals };
-    }
-
-    getSummary() {
-      return {
-        jsErrors: this.signals.jsErrors.length,
-        xssTriggered: this.signals.xssTriggered.length,
-        reflections: this.signals.reflections.length,
-        cspViolations: this.signals.cspViolations.length
-      };
-    }
-
+    // Clear data
     clear() {
-      for (const key of Object.keys(this.signals)) {
-        this.signals[key] = [];
-      }
-      this.xssMarkers.clear();
+      this.xssTriggered = [];
+      this.markers.clear();
     }
+  };
 
-    _installErrorHandler() {
-      window.addEventListener('error', (event) => {
-        if (!this.isActive) return;
-        if (event.target && event.target !== window) return;
-
-        this._addSignal('jsErrors', {
-          message: event.message,
-          source: event.filename,
-          line: event.lineno,
-          timestamp: Date.now()
-        });
-      });
+  // Hook alert
+  const _alert = window.alert;
+  window.alert = function(msg) {
+    const marker = collector.checkMarker(msg);
+    if (marker) {
+      collector.recordExecution(msg, 'alert');
     }
+    // Don't actually show alert during scanning
+    console.log('[VulnScope] alert() called:', msg);
+  };
 
-    _installCSPHandler() {
-      document.addEventListener('securitypolicyviolation', (event) => {
-        if (!this.isActive) return;
-
-        this._addSignal('cspViolations', {
-          blockedURI: event.blockedURI,
-          violatedDirective: event.violatedDirective,
-          timestamp: Date.now()
-        });
-      });
+  // Hook confirm
+  const _confirm = window.confirm;
+  window.confirm = function(msg) {
+    const marker = collector.checkMarker(msg);
+    if (marker) {
+      collector.recordExecution(msg, 'confirm');
     }
+    console.log('[VulnScope] confirm() called:', msg);
+    return false;
+  };
 
-    _installXSSDetector() {
-      const self = this;
-
-      const originalAlert = window.alert;
-      window.alert = function(msg) {
-        for (const marker of self.xssMarkers) {
-          if (String(msg).includes(marker) || String(msg) === '1') {
-            self.recordXSSExecution(marker, 'alert');
-          }
-        }
-        return originalAlert.apply(window, arguments);
-      };
-
-      const originalConfirm = window.confirm;
-      window.confirm = function(msg) {
-        for (const marker of self.xssMarkers) {
-          if (String(msg).includes(marker) || String(msg) === '1') {
-            self.recordXSSExecution(marker, 'confirm');
-          }
-        }
-        return originalConfirm.apply(window, arguments);
-      };
+  // Hook prompt
+  const _prompt = window.prompt;
+  window.prompt = function(msg) {
+    const marker = collector.checkMarker(msg);
+    if (marker) {
+      collector.recordExecution(msg, 'prompt');
     }
+    console.log('[VulnScope] prompt() called:', msg);
+    return null;
+  };
 
-    _detectContext(marker, html) {
-      const index = html.indexOf(marker);
-      if (index === -1) return 'not_found';
-
-      const before = html.substring(Math.max(0, index - 100), index);
-
-      if (/<script[^>]*>[^<]*$/i.test(before)) return 'script';
-      if (/on\w+\s*=\s*["'][^"']*$/i.test(before)) return 'event_handler';
-      if (/href\s*=\s*["'][^"']*$/i.test(before)) return 'url_attribute';
-      if (/src\s*=\s*["'][^"']*$/i.test(before)) return 'url_attribute';
-      if (/<[^>]+[^>]*$/i.test(before)) return 'attribute';
-      if (/<!--[^>]*$/i.test(before)) return 'comment';
-
-      return 'html_body';
+  // Hook eval
+  const _eval = window.eval;
+  window.eval = function(code) {
+    const marker = collector.checkMarker(code);
+    if (marker) {
+      collector.recordExecution(code, 'eval');
     }
+    return _eval.apply(window, arguments);
+  };
 
-    _isEncoded(marker, html) {
-      const encoded = marker.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      return html.includes(encoded) && !html.includes(marker);
+  // Hook Function constructor
+  const _Function = window.Function;
+  window.Function = function() {
+    const code = Array.from(arguments).join(' ');
+    const marker = collector.checkMarker(code);
+    if (marker) {
+      collector.recordExecution(code, 'Function');
     }
+    return _Function.apply(window, arguments);
+  };
+  window.Function.prototype = _Function.prototype;
 
-    _addSignal(type, signal) {
-      if (this.signals[type].length >= this.maxSignals) {
-        this.signals[type].shift();
-      }
-      this.signals[type].push(signal);
+  // Hook document.write
+  const _write = document.write.bind(document);
+  document.write = function(html) {
+    const marker = collector.checkMarker(html);
+    if (marker) {
+      collector.recordExecution(html, 'document.write');
     }
-  }
+    return _write(html);
+  };
 
-  window.__vulnScopeSignalCollector = new SignalCollector();
-  window.__vulnScopeSignalCollector.start();
+  // Expose collector
+  window.__vulnScopeCollector = collector;
 
+  console.log('[VulnScope] SignalCollector ready');
 })();

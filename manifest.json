@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "VulnScope",
   "version": "1.0.0",
-  "description": "XSS Vulnerability Scanner",
+  "description": "Advanced XSS Vulnerability Scanner",
   
   "permissions": [
     "activeTab",
@@ -33,6 +33,6 @@
   
   "action": {
     "default_popup": "src/popup/popup.html",
-    "default_title": "VulnScope - XSS Scanner"
+    "default_title": "VulnScope"
   }
 }
