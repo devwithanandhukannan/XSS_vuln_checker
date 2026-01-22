@@ -1,0 +1,16 @@
+VulnScope/
+├── manifest.json
+├── src/
+│   ├── background/
+│   │   └── index.js
+│   ├── content/
+│   │   ├── SignalCollector.js
+│   │   └── index.js
+│   ├── core/
+│   │   └── Scanner.js
+│   ├── modules/
+│   │   └── XSSModule.js
+│   └── popup/
+│       ├── popup.html
+│       ├── popup.js
+│       └── popup.css
