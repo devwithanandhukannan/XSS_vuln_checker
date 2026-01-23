@@ -205,42 +205,66 @@
   function autoFillForms(marker) {
     const filled = [];
     
-    // Text inputs and textareas
-    document.querySelectorAll('input[type="text"], input:not([type]), textarea').forEach(el => {
-      if (el.type !== 'hidden' && el.type !== 'submit' && el.type !== 'button') {
+    // Text inputs - check for URL pattern requirement
+    document.querySelectorAll('input[type="text"], input:not([type])').forEach(el => {
+      if (el.type === 'hidden' || el.type === 'submit' || el.type === 'button') return;
+      
+      const name = (el.name || el.id || '').toLowerCase();
+      const pattern = el.pattern || '';
+      
+      // Check if this is a website/URL field
+      if (name.includes('website') || name.includes('url') || name.includes('link') || 
+          name.includes('homepage') || pattern.includes('http')) {
+        setInputValue(el, `http://${marker}.com`);
+        filled.push({ type: 'website', name: el.name || el.id || 'website', value: `http://${marker}.com` });
+      } else {
         setInputValue(el, marker);
-        filled.push({ type: 'text', name: el.name || el.id || 'unnamed' });
+        filled.push({ type: 'text', name: el.name || el.id || 'unnamed', value: marker });
       }
+    });
+
+    // Textareas
+    document.querySelectorAll('textarea').forEach(el => {
+      setInputValue(el, marker);
+      filled.push({ type: 'textarea', name: el.name || el.id || 'textarea', value: marker });
     });
 
     // Search inputs
     document.querySelectorAll('input[type="search"]').forEach(el => {
       setInputValue(el, marker);
-      filled.push({ type: 'search', name: el.name || el.id || 'search' });
+      filled.push({ type: 'search', name: el.name || el.id || 'search', value: marker });
     });
 
     // URL inputs - format as URL
     document.querySelectorAll('input[type="url"]').forEach(el => {
-      setInputValue(el, `https://${marker}.com`);
-      filled.push({ type: 'url', name: el.name || el.id || 'url' });
+      setInputValue(el, `http://${marker}.com`);
+      filled.push({ type: 'url', name: el.name || el.id || 'url', value: `http://${marker}.com` });
     });
 
     // Email inputs - format as email
     document.querySelectorAll('input[type="email"]').forEach(el => {
       setInputValue(el, `${marker}@test.com`);
-      filled.push({ type: 'email', name: el.name || el.id || 'email' });
+      filled.push({ type: 'email', name: el.name || el.id || 'email', value: `${marker}@test.com` });
     });
 
     // Number inputs
     document.querySelectorAll('input[type="number"]').forEach(el => {
       setInputValue(el, '123');
-      filled.push({ type: 'number', name: el.name || el.id || 'number' });
+      filled.push({ type: 'number', name: el.name || el.id || 'number', value: '123' });
     });
 
     // Tel inputs
     document.querySelectorAll('input[type="tel"]').forEach(el => {
       setInputValue(el, '1234567890');
-      filled.push({ type: 'tel', name: el.name || el.id || 'tel' });
+      filled.push({ type: 'tel', name: el.name || el.id || 'tel', value: '1234567890' });
+    });
+    
+    // Also fill name fields with marker
+    document.querySelectorAll('input[name="name"], input[id="name"]').forEach(el => {
+      if (!filled.some(f => f.name === (el.name || el.id))) {
+        setInputValue(el, marker);
+        filled.push({ type: 'name', name: el.name || el.id || 'name', value: marker });
+      }
     });
 
     console.log('[VulnScope] Auto-filled fields:', filled);

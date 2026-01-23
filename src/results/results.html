@@ -224,9 +224,36 @@
                 <span>Scan URL hash fragment</span>
               </label>
               <label class="checkbox-item">
+                <input type="checkbox" id="scanCanonical" checked>
+                <span>Check canonical link tag</span>
+              </label>
+              <label class="checkbox-item">
                 <input type="checkbox" id="followRedirects">
                 <span>Follow redirects</span>
               </label>
+            </div>
+
+            <div class="payload-selector">
+              <label>Select Payloads to Test:</label>
+              <div class="payload-category-selector" id="urlPayloadSelector">
+                <button class="cat-btn selected" data-cat="html">HTML</button>
+                <button class="cat-btn selected" data-cat="attr">Attribute</button>
+                <button class="cat-btn" data-cat="js">JavaScript</button>
+                <button class="cat-btn" data-cat="event">Event</button>
+                <button class="cat-btn" data-cat="event_url">Event+URL</button>
+                <button class="cat-btn" data-cat="canonical">Canonical</button>
+                <button class="cat-btn" data-cat="angular">Angular</button>
+                <button class="cat-btn" data-cat="dom">DOM</button>
+                <button class="cat-btn" data-cat="href">href/src</button>
+                <button class="cat-btn" data-cat="filter">Filter Bypass</button>
+                <button class="cat-btn" data-cat="polyglot">Polyglot</button>
+                <button class="cat-btn" data-cat="custom">Custom</button>
+              </div>
+              <div class="selected-count">
+                <span id="selectedPayloadCount">0</span> payloads selected
+                <button class="btn btn-ghost btn-sm" id="selectAllPayloadsBtn">Select All</button>
+                <button class="btn btn-ghost btn-sm" id="deselectAllPayloadsBtn">Deselect All</button>
+              </div>
             </div>
 
             <button id="startUrlScanBtn" class="btn btn-primary btn-block btn-lg">
@@ -319,6 +346,7 @@
               <button class="category-btn" data-category="angular">AngularJS</button>
               <button class="category-btn" data-category="stored">Stored XSS</button>
               <button class="category-btn" data-category="dom">DOM XSS</button>
+              <button class="category-btn" data-category="canonical">Canonical Link</button>
               <button class="category-btn" data-category="filter">Filter Bypass</button>
               <button class="category-btn" data-category="polyglot">Polyglots</button>
               <button class="category-btn" data-category="custom">Custom Payloads</button>

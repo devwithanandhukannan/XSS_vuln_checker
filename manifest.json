@@ -32,7 +32,7 @@
     "default_popup": "src/popup/popup.html",
     "default_title": "VulnScope - XSS Analyzer"
   },
-  
+
   
   "web_accessible_resources": [
     {
