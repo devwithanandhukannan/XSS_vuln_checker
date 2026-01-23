@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "VulnScope - XSS Context Analyzer",
-  "version": "3.0.0",
-  "description": "Professional XSS Context Analyzer with Snapshot Comparison",
+  "name": "VulnScope - Professional XSS Analyzer",
+  "version": "4.0.0",
+  "description": "Professional XSS vulnerability analyzer with snapshot comparison, URL scanning, response interpretation, and 150+ payloads",
   
   "permissions": [
     "activeTab",
@@ -22,9 +22,7 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": [
-        "src/content/index.js"
-      ],
+      "js": ["src/content/index.js"],
       "run_at": "document_idle",
       "all_frames": true
     }
@@ -35,7 +33,7 @@
     "default_title": "VulnScope - XSS Analyzer"
   },
   
-
+  
   "web_accessible_resources": [
     {
       "resources": ["src/results/*"],

@@ -7,7 +7,7 @@
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
-      width: 360px;
+      width: 380px;
       font-family: 'Segoe UI', system-ui, sans-serif;
       background: #0a0a0f;
       color: #e0e0e0;
@@ -15,63 +15,95 @@
     .header {
       display: flex;
       align-items: center;
-      gap: 12px;
-      padding: 16px;
+      gap: 14px;
+      padding: 16px 20px;
       background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
       border-bottom: 2px solid #ef4444;
     }
-    .header h1 { font-size: 18px; color: #fff; }
-    .header span { font-size: 10px; color: #ef4444; text-transform: uppercase; letter-spacing: 1px; }
-    .content { padding: 16px; }
+    .header h1 { font-size: 20px; color: #fff; }
+    .header .version { 
+      font-size: 10px; 
+      color: #ef4444; 
+      text-transform: uppercase; 
+      letter-spacing: 1px; 
+    }
     
-    .target-info {
-      background: #12121a;
+    .content { padding: 16px 20px; }
+    
+    .target-box {
+      background: #111118;
       border-radius: 8px;
-      padding: 12px;
+      padding: 14px;
       margin-bottom: 16px;
     }
-    .target-info label { 
+    .target-box label { 
       display: block; 
       font-size: 10px; 
-      color: #888; 
+      color: #666; 
       text-transform: uppercase; 
-      margin-bottom: 6px; 
+      margin-bottom: 8px;
+      letter-spacing: 1px;
     }
     .target-url {
       color: #22c55e;
       word-break: break-all;
-      font-family: monospace;
-      font-size: 11px;
+      font-family: 'Consolas', monospace;
+      font-size: 12px;
       line-height: 1.4;
     }
     
-    .quick-stats {
+    .stats-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
+      gap: 10px;
       margin-bottom: 16px;
     }
     .stat {
-      background: #12121a;
+      background: #111118;
       border-radius: 8px;
-      padding: 12px;
+      padding: 14px 10px;
       text-align: center;
     }
     .stat-value { 
-      font-size: 22px; 
+      font-size: 24px; 
       font-weight: 700; 
       color: #fff; 
       display: block; 
     }
     .stat-label { 
-      font-size: 9px; 
-      color: #888; 
-      text-transform: uppercase; 
+      font-size: 10px; 
+      color: #666; 
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
     }
+    
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      background: #111118;
+      border-radius: 8px;
+      margin-bottom: 16px;
+      font-size: 13px;
+    }
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #22c55e;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+    .status-dot.warning { background: #eab308; }
+    .status-dot.error { background: #ef4444; }
     
     .btn {
       width: 100%;
-      padding: 14px;
+      padding: 14px 18px;
       border: none;
       border-radius: 8px;
       font-size: 14px;
@@ -90,104 +122,100 @@
     }
     .btn-primary:hover { 
       transform: translateY(-1px); 
-      box-shadow: 0 4px 15px rgba(239,68,68,0.4); 
+      box-shadow: 0 4px 20px rgba(239,68,68,0.4); 
     }
     .btn-secondary {
-      background: #1a1a25;
+      background: #16161e;
       color: #e0e0e0;
       border: 1px solid #2a2a3a;
     }
     .btn-secondary:hover { 
       border-color: #ef4444; 
-      background: #252530;
+      background: #1c1c28;
     }
     
-    .info-box {
-      background: rgba(59, 130, 246, 0.1);
-      border: 1px solid rgba(59, 130, 246, 0.3);
-      border-radius: 6px;
-      padding: 12px;
-      margin-bottom: 16px;
-      font-size: 11px;
-      color: #93c5fd;
-      line-height: 1.5;
-    }
-    .info-box strong {
-      color: #60a5fa;
-    }
-    
-    .workflow {
-      background: #12121a;
+    .features {
+      background: #111118;
       border-radius: 8px;
-      padding: 12px;
+      padding: 14px;
       margin-bottom: 16px;
     }
-    .workflow h3 {
-      font-size: 11px;
+    .features h3 {
+      font-size: 12px;
       color: #888;
       text-transform: uppercase;
-      margin-bottom: 10px;
+      margin-bottom: 12px;
+      letter-spacing: 1px;
     }
-    .workflow ol {
-      padding-left: 20px;
-      font-size: 11px;
+    .feature-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .feature-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
       color: #aaa;
-      line-height: 1.8;
     }
-    .workflow li {
-      margin-bottom: 4px;
+    .feature-item svg {
+      color: #ef4444;
+      flex-shrink: 0;
     }
     
     .footer {
-      padding: 12px;
+      padding: 12px 20px;
       text-align: center;
       font-size: 10px;
-      color: #666;
+      color: #444;
       border-top: 1px solid #1a1a25;
     }
     
-    .status {
+    .detected-frameworks {
       display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 8px 12px;
-      background: #12121a;
-      border-radius: 6px;
-      margin-bottom: 16px;
-      font-size: 12px;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 8px;
     }
-    .status-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: #22c55e;
+    .framework-tag {
+      padding: 3px 8px;
+      background: #1c1c28;
+      border-radius: 4px;
+      font-size: 10px;
+      color: #888;
+    }
+    .framework-tag.active {
+      background: rgba(139, 92, 246, 0.2);
+      color: #8b5cf6;
     }
   </style>
 </head>
 <body>
   <div class="header">
-    <svg width="32" height="32" viewBox="0 0 48 48" fill="none">
+    <svg width="36" height="36" viewBox="0 0 48 48" fill="none">
       <circle cx="24" cy="24" r="22" fill="#1a1a2e" stroke="#ef4444" stroke-width="3"/>
       <path d="M24 12 L24 28 M24 34 L24 38" stroke="#ef4444" stroke-width="5" stroke-linecap="round"/>
     </svg>
     <div>
       <h1>VulnScope</h1>
-      <span>XSS Context Analyzer v3.0</span>
+      <span class="version">Professional XSS Analyzer v4.0</span>
     </div>
   </div>
   
   <div class="content">
-    <div class="target-info">
+    <div class="target-box">
       <label>Current Target</label>
       <div class="target-url" id="targetUrl">Loading...</div>
+      <div class="detected-frameworks" id="detectedFrameworks"></div>
     </div>
     
-    <div class="status">
-      <span class="status-dot"></span>
+    <div class="status-bar">
+      <span class="status-dot" id="statusDot"></span>
       <span id="statusText">Ready</span>
     </div>
     
-    <div class="quick-stats">
+    <div class="stats-grid">
       <div class="stat">
         <span class="stat-value" id="inputCount">-</span>
         <span class="stat-label">Inputs</span>
@@ -198,30 +226,48 @@
       </div>
       <div class="stat">
         <span class="stat-value" id="paramCount">-</span>
-        <span class="stat-label">URL Params</span>
+        <span class="stat-label">Params</span>
       </div>
     </div>
     
-    <div class="workflow">
-      <h3>📋 Workflow</h3>
-      <ol>
-        <li>Open the Analyzer Dashboard</li>
-        <li>Take a <strong>BEFORE</strong> snapshot</li>
-        <li>Fill forms with test marker & submit</li>
-        <li>Take an <strong>AFTER</strong> snapshot</li>
-        <li>Analyze to find reflection contexts</li>
-        <li>Use suggested payloads for the detected context</li>
-      </ol>
+    <div class="features">
+      <h3>🛠️ Available Tools</h3>
+      <div class="feature-list">
+        <div class="feature-item">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>
+          </svg>
+          <span>Snapshot Comparison Analyzer</span>
+        </div>
+        <div class="feature-item">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
+          </svg>
+          <span>URL Parameter Scanner</span>
+        </div>
+        <div class="feature-item">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          </svg>
+          <span>Response Interpreter</span>
+        </div>
+        <div class="feature-item">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>
+          </svg>
+          <span>150+ Built-in Payloads + Custom</span>
+        </div>
+      </div>
     </div>
     
-    <button class="btn btn-primary" id="openAnalyzerBtn">
+    <button class="btn btn-primary" id="openDashboardBtn">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path d="M12 20V10M18 20V4M6 20v-4"/>
       </svg>
       Open Analyzer Dashboard
     </button>
     
-    <button class="btn btn-secondary" id="analyzePageBtn">
+    <button class="btn btn-secondary" id="quickAnalyzeBtn">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
       </svg>
@@ -230,7 +276,7 @@
   </div>
   
   <div class="footer">
-    VulnScope v3.0 - For authorized testing only
+    VulnScope v4.0 — For authorized security testing only
   </div>
   
   <script src="popup.js"></script>

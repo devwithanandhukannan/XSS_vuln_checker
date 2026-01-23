@@ -1,4 +1,4 @@
-// VulnScope - Popup Controller v3.0
+// VulnScope v4.0 - Popup Controller
 
 let currentTab = null;
 
@@ -11,49 +11,107 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Display URL
     const url = tab?.url || 'No page loaded';
     const urlEl = document.getElementById('targetUrl');
-    urlEl.textContent = url.length > 60 ? url.substring(0, 60) + '...' : url;
+    urlEl.textContent = truncateUrl(url, 50);
     urlEl.title = url;
     
-    // Get page analysis
-    if (tab?.id && !url.startsWith('chrome://') && !url.startsWith('chrome-extension://')) {
+    // Check if valid page
+    if (tab?.id && isValidPage(url)) {
       try {
         const response = await chrome.tabs.sendMessage(tab.id, { action: 'ANALYZE_PAGE' });
+        
         if (response && !response.error) {
-          document.getElementById('inputCount').textContent = response.inputs || 0;
-          document.getElementById('formCount').textContent = response.forms || 0;
-          document.getElementById('paramCount').textContent = response.urlParams || 0;
+          // Update stats
+          document.getElementById('inputCount').textContent = response.inputs?.length || 0;
+          document.getElementById('formCount').textContent = response.forms?.length || 0;
+          document.getElementById('paramCount').textContent = response.urlParams?.length || 0;
           
-          let status = 'Ready';
-          if (response.angular) status = 'AngularJS detected!';
-          else if (response.domSinks > 0) status = `${response.domSinks} DOM sinks found`;
-          else if (response.inputs > 0) status = `${response.inputs} input fields found`;
+          // Update status
+          let status = 'Ready to analyze';
+          let statusType = '';
           
-          document.getElementById('statusText').textContent = status;
+          if (response.frameworks?.angular) {
+            status = 'AngularJS detected!';
+            statusType = 'warning';
+          } else if (response.dangerousSinks?.length > 0) {
+            status = `${response.dangerousSinks.length} potential DOM sinks`;
+            statusType = 'warning';
+          } else if (response.inputs?.length > 0) {
+            status = `${response.inputs.length} injection points found`;
+          }
+          
+          updateStatus(status, statusType);
+          
+          // Show detected frameworks
+          displayFrameworks(response.frameworks);
         }
       } catch (e) {
-        document.getElementById('statusText').textContent = 'Reload page to enable';
+        updateStatus('Reload page to enable', 'warning');
       }
     } else {
-      document.getElementById('statusText').textContent = 'Navigate to target page first';
+      updateStatus('Navigate to target page', 'error');
     }
   } catch (e) {
-    console.error('Popup init error:', e);
+    console.error('Popup error:', e);
+    updateStatus('Error initializing', 'error');
   }
   
   // Button handlers
-  document.getElementById('openAnalyzerBtn').addEventListener('click', openAnalyzer);
-  document.getElementById('analyzePageBtn').addEventListener('click', quickAnalyze);
+  document.getElementById('openDashboardBtn').addEventListener('click', openDashboard);
+  document.getElementById('quickAnalyzeBtn').addEventListener('click', quickAnalyze);
 });
 
+function isValidPage(url) {
+  return url && 
+         !url.startsWith('chrome://') && 
+         !url.startsWith('chrome-extension://') &&
+         !url.startsWith('about:') &&
+         !url.startsWith('edge://');
+}
+
+function truncateUrl(url, maxLength) {
+  if (url.length <= maxLength) return url;
+  return url.substring(0, maxLength) + '...';
+}
+
+function updateStatus(text, type = '') {
+  document.getElementById('statusText').textContent = text;
+  const dot = document.getElementById('statusDot');
+  dot.className = 'status-dot' + (type ? ' ' + type : '');
+}
+
+function displayFrameworks(frameworks) {
+  if (!frameworks) return;
+  
+  const container = document.getElementById('detectedFrameworks');
+  const tags = [];
+  
+  if (frameworks.angular) {
+    tags.push(`<span class="framework-tag active">Angular${frameworks.angularVersion ? ' ' + frameworks.angularVersion : 'JS'}</span>`);
+  }
+  if (frameworks.react) {
+    tags.push('<span class="framework-tag active">React</span>');
+  }
+  if (frameworks.vue) {
+    tags.push('<span class="framework-tag active">Vue</span>');
+  }
+  if (frameworks.jquery) {
+    tags.push('<span class="framework-tag">jQuery</span>');
+  }
+  
+  if (tags.length > 0) {
+    container.innerHTML = tags.join('');
+  }
+}
+
 // Open analyzer dashboard in new tab
-async function openAnalyzer() {
+async function openDashboard() {
   if (!currentTab) {
     alert('No target tab found');
     return;
   }
   
-  if (currentTab.url.startsWith('chrome://') || currentTab.url.startsWith('chrome-extension://')) {
-    alert('Cannot analyze browser internal pages. Navigate to a website first.');
+  if (!isValidPage(currentTab.url)) {
+    alert('Cannot analyze this page. Navigate to a website first.');
     return;
   }
   
@@ -66,36 +124,37 @@ async function openAnalyzer() {
 
 // Quick page analysis
 async function quickAnalyze() {
-  if (!currentTab?.id) {
-    document.getElementById('statusText').textContent = 'No page to analyze';
+  if (!currentTab?.id || !isValidPage(currentTab.url)) {
+    updateStatus('Cannot analyze this page', 'error');
     return;
   }
   
-  if (currentTab.url.startsWith('chrome://') || currentTab.url.startsWith('chrome-extension://')) {
-    document.getElementById('statusText').textContent = 'Cannot analyze this page';
-    return;
-  }
-  
-  document.getElementById('statusText').textContent = 'Analyzing...';
+  updateStatus('Analyzing...', '');
   
   try {
     const response = await chrome.tabs.sendMessage(currentTab.id, { action: 'ANALYZE_PAGE' });
     
     if (response && !response.error) {
-      document.getElementById('inputCount').textContent = response.inputs || 0;
-      document.getElementById('formCount').textContent = response.forms || 0;
-      document.getElementById('paramCount').textContent = response.urlParams || 0;
+      document.getElementById('inputCount').textContent = response.inputs?.length || 0;
+      document.getElementById('formCount').textContent = response.forms?.length || 0;
+      document.getElementById('paramCount').textContent = response.urlParams?.length || 0;
       
-      let status = [];
-      if (response.angular) status.push('AngularJS!');
-      if (response.domSinks > 0) status.push(`${response.domSinks} sinks`);
-      if (response.eventHandlers > 0) status.push(`${response.eventHandlers} handlers`);
+      const findings = [];
+      if (response.frameworks?.angular) findings.push('AngularJS');
+      if (response.dangerousSinks?.length > 0) findings.push(`${response.dangerousSinks.length} sinks`);
+      if (response.eventHandlerCount > 0) findings.push(`${response.eventHandlerCount} handlers`);
       
-      document.getElementById('statusText').textContent = status.length > 0 ? status.join(' | ') : 'Analysis complete';
+      const status = findings.length > 0 ? findings.join(' | ') : 'Analysis complete';
+      updateStatus(status, findings.length > 0 ? 'warning' : '');
+      
+      displayFrameworks(response.frameworks);
+      
+      // Highlight inputs on page
+      chrome.tabs.sendMessage(currentTab.id, { action: 'HIGHLIGHT_INPUTS' });
     } else {
-      document.getElementById('statusText').textContent = response?.error || 'Analysis failed';
+      updateStatus(response?.error || 'Analysis failed', 'error');
     }
   } catch (e) {
-    document.getElementById('statusText').textContent = 'Reload page first';
+    updateStatus('Reload page and try again', 'error');
   }
 }
