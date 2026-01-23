@@ -1,251 +1,262 @@
-/**
- * VulnScope Content Script
- */
+// VulnScope - Content Script
+// Handles snapshot capture, form filling, and payload injection
+
 (function() {
   'use strict';
 
-  // ═══════════════════════════════════════════════════════════════════
-  // DOM ANALYZER
-  // ═══════════════════════════════════════════════════════════════════
+  if (window.__vulnscope_content_initialized) return;
+  window.__vulnscope_content_initialized = true;
 
-  function getURLParams() {
-    const params = [];
-    const searchParams = new URLSearchParams(window.location.search);
-    
-    for (const [name, value] of searchParams) {
-      params.push({ name, value, source: 'query' });
-    }
+  console.log('[VulnScope] Content script loaded');
 
-    // Check hash params
-    if (window.location.hash.includes('=')) {
-      try {
-        const hashParams = new URLSearchParams(window.location.hash.slice(1));
-        for (const [name, value] of hashParams) {
-          params.push({ name, value, source: 'hash' });
-        }
-      } catch (e) {}
-    }
-
-    return params;
-  }
-
-  function getForms() {
-    const forms = [];
-    document.querySelectorAll('form').forEach((form, i) => {
-      const inputs = [];
-      form.querySelectorAll('input, textarea, select').forEach(input => {
-        if (input.name) {
-          inputs.push({
-            name: input.name,
-            type: input.type || 'text',
-            value: input.value || ''
-          });
-        }
-      });
-      forms.push({
-        index: i,
-        action: form.action || location.href,
-        method: (form.method || 'get').toUpperCase(),
-        inputs
-      });
+  // Message listener
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    handleMessage(message).then(sendResponse).catch(e => {
+      console.error('[VulnScope] Error:', e);
+      sendResponse({ error: e.message });
     });
-    return forms;
+    return true;
+  });
+
+  // Handle messages
+  async function handleMessage(message) {
+    switch (message.action) {
+      case 'CAPTURE_SNAPSHOT':
+        return captureSnapshot();
+
+      case 'AUTO_FILL':
+        return autoFillForms(message.marker);
+
+      case 'INJECT_PAYLOAD':
+        return injectPayload(message.payload);
+
+      case 'GET_PAGE_INFO':
+        return getPageInfo();
+
+      case 'ANALYZE_PAGE':
+        return analyzePage();
+
+      default:
+        return { error: 'Unknown action' };
+    }
   }
 
-  function detectSinks() {
-    const sinks = [];
-    const patterns = [
-      { re: /\.innerHTML\s*=/, name: 'innerHTML' },
-      { re: /\.outerHTML\s*=/, name: 'outerHTML' },
-      { re: /document\.write\s*\(/, name: 'document.write' },
-      { re: /eval\s*\(/, name: 'eval' },
-      { re: /setTimeout\s*\(\s*['"`]/, name: 'setTimeout' },
-      { re: /setInterval\s*\(\s*['"`]/, name: 'setInterval' },
-      { re: /new\s+Function\s*\(/, name: 'Function' },
-    ];
-
-    document.querySelectorAll('script').forEach(script => {
-      const code = script.textContent || '';
-      patterns.forEach(({ re, name }) => {
-        if (re.test(code)) {
-          sinks.push({ sink: name, external: !!script.src });
-        }
-      });
-    });
-
-    return sinks;
+  // Capture full page snapshot
+  function captureSnapshot() {
+    try {
+      const html = document.documentElement.outerHTML;
+      return {
+        html: html,
+        url: window.location.href,
+        title: document.title,
+        timestamp: Date.now()
+      };
+    } catch (e) {
+      return { error: e.message };
+    }
   }
 
-  function checkExistingReflections() {
-    const html = document.documentElement.innerHTML;
-    const params = getURLParams();
-    const reflections = [];
+  // Get page info
+  function getPageInfo() {
+    return {
+      url: window.location.href,
+      title: document.title,
+      inputs: document.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="button"]), textarea').length,
+      forms: document.forms.length,
+      urlParams: new URLSearchParams(window.location.search).size
+    };
+  }
 
-    params.forEach(param => {
-      if (param.value && param.value.length >= 2 && html.includes(param.value)) {
-        reflections.push({
-          param: param.name,
-          value: param.value,
-          reflected: true
+  // Analyze page for injection points
+  function analyzePage() {
+    const analysis = {
+      url: window.location.href,
+      inputs: 0,
+      forms: 0,
+      urlParams: 0,
+      eventHandlers: 0,
+      inlineScripts: 0,
+      angular: false,
+      domSinks: 0,
+      injectionPoints: []
+    };
+
+    // Find all input fields
+    const inputs = document.querySelectorAll('input, textarea, select');
+    inputs.forEach((input, idx) => {
+      if (input.type !== 'hidden' && input.type !== 'submit' && input.type !== 'button') {
+        analysis.inputs++;
+        analysis.injectionPoints.push({
+          type: 'input',
+          tagName: input.tagName,
+          inputType: input.type || 'text',
+          name: input.name || '',
+          id: input.id || '',
+          placeholder: input.placeholder || '',
+          selector: getSelector(input)
         });
       }
     });
 
-    return reflections;
-  }
+    // Count forms
+    analysis.forms = document.forms.length;
 
-  function getAttackSurface() {
-    return {
-      url: window.location.href,
-      params: getURLParams(),
-      forms: getForms(),
-      sinks: detectSinks(),
-      reflections: checkExistingReflections(),
-      timestamp: Date.now()
-    };
-  }
+    // URL parameters
+    const urlParams = new URLSearchParams(window.location.search);
+    urlParams.forEach((value, key) => {
+      analysis.urlParams++;
+      analysis.injectionPoints.push({
+        type: 'urlParam',
+        name: key,
+        value: value
+      });
+    });
 
-  // ═══════════════════════════════════════════════════════════════════
-  // REFLECTION CHECKER
-  // ═══════════════════════════════════════════════════════════════════
+    // Check for AngularJS
+    analysis.angular = !!(window.angular || document.querySelector('[ng-app], [data-ng-app]'));
 
-  function checkReflection(marker) {
-    const html = document.documentElement.innerHTML;
+    // Count inline event handlers
+    document.querySelectorAll('*').forEach(el => {
+      Array.from(el.attributes || []).forEach(attr => {
+        if (attr.name.startsWith('on')) {
+          analysis.eventHandlers++;
+        }
+      });
+    });
+
+    // Count inline scripts and check for DOM sinks
+    const scripts = document.querySelectorAll('script:not([src])');
+    analysis.inlineScripts = scripts.length;
     
-    if (!html.includes(marker)) {
-      return { found: false };
-    }
+    const dangerousSinks = ['innerHTML', 'outerHTML', 'document.write', 'eval(', 'location.href', 'location.search'];
+    scripts.forEach(script => {
+      const content = script.textContent || '';
+      dangerousSinks.forEach(sink => {
+        if (content.includes(sink)) {
+          analysis.domSinks++;
+        }
+      });
+    });
 
-    const context = detectContext(marker, html);
-    const encoded = isEncoded(marker, html);
-
-    return {
-      found: true,
-      context: context,
-      encoded: encoded,
-      exploitable: isExploitable(context, encoded)
-    };
+    return analysis;
   }
 
-  function detectContext(marker, html) {
-    const index = html.indexOf(marker);
-    if (index === -1) return 'unknown';
-
-    const before = html.substring(Math.max(0, index - 200), index);
-    const after = html.substring(index + marker.length, Math.min(html.length, index + marker.length + 50));
-
-    // AngularJS
-    if (/\{\{[^}]*$/.test(before)) return 'angular';
-
-    // Inside script tag
-    if (/<script[^>]*>[^]*$/i.test(before) && !/^[^]*<\/script>/i.test(after)) {
-      // Check string type
-      const scriptPart = before.match(/<script[^>]*>([^]*)$/i)?.[1] || '';
-      const singleQuotes = (scriptPart.match(/'/g) || []).length;
-      const doubleQuotes = (scriptPart.match(/"/g) || []).length;
-      
-      if (singleQuotes % 2 === 1) return 'script_single_quote';
-      if (doubleQuotes % 2 === 1) return 'script_double_quote';
-      return 'script';
-    }
-
-    // Event handler
-    if (/\s+on\w+\s*=\s*["'][^"']*$/i.test(before)) {
-      return 'event_handler';
-    }
-
-    // URL attributes
-    if (/\s+(?:href|src|action|data)\s*=\s*["'][^"']*$/i.test(before)) {
-      return 'url_attribute';
-    }
-
-    // General attribute
-    if (/\s+\w+\s*=\s*["'][^"']*$/i.test(before)) {
-      if (before.match(/=\s*"[^"]*$/)) return 'attribute_double';
-      if (before.match(/=\s*'[^']*$/)) return 'attribute_single';
-      return 'attribute';
-    }
-
-    // Inside tag
-    if (/<\w+[^>]*$/i.test(before)) return 'tag';
-
-    // Comment
-    if (/<!--[^>]*$/i.test(before)) return 'comment';
-
-    return 'html_body';
-  }
-
-  function isEncoded(marker, html) {
-    const encoded = marker
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+  // Auto-fill all form fields with marker
+  function autoFillForms(marker) {
+    const filled = [];
     
-    return html.includes(encoded) && !html.includes(marker);
-  }
-
-  function isExploitable(context, encoded) {
-    if (encoded) return false;
-
-    const exploitable = [
-      'html_body', 'script', 'script_single_quote', 'script_double_quote',
-      'event_handler', 'attribute', 'attribute_double', 'attribute_single',
-      'tag', 'angular', 'url_attribute'
-    ];
-
-    return exploitable.includes(context);
-  }
-
-  // ═══════════════════════════════════════════════════════════════════
-  // MESSAGE HANDLER
-  // ═══════════════════════════════════════════════════════════════════
-
-  chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-    try {
-      switch (msg.type) {
-        case 'GET_ATTACK_SURFACE':
-          sendResponse({ success: true, data: getAttackSurface() });
-          break;
-
-        case 'CHECK_REFLECTION':
-          sendResponse({ success: true, data: checkReflection(msg.marker) });
-          break;
-
-        case 'CHECK_XSS_EXECUTION':
-          const collector = window.__vulnScopeCollector;
-          const executions = collector?.getExecutions() || [];
-          sendResponse({
-            success: true,
-            data: {
-              executed: executions.length > 0,
-              method: executions[0]?.method || null,
-              count: executions.length
-            }
-          });
-          break;
-
-        case 'REGISTER_XSS_MARKER':
-          if (window.__vulnScopeCollector) {
-            window.__vulnScopeCollector.registerMarker(msg.marker);
-          }
-          sendResponse({ success: true });
-          break;
-
-        case 'CLEAR_SIGNALS':
-          if (window.__vulnScopeCollector) {
-            window.__vulnScopeCollector.clear();
-          }
-          sendResponse({ success: true });
-          break;
-
-        default:
-          sendResponse({ success: false, error: 'Unknown message type' });
+    // Fill text inputs
+    document.querySelectorAll('input[type="text"], input:not([type]), textarea').forEach(input => {
+      if (input.type !== 'hidden' && input.type !== 'submit' && input.type !== 'button') {
+        setInputValue(input, marker);
+        filled.push(input.name || input.id || 'unnamed');
       }
-    } catch (err) {
-      sendResponse({ success: false, error: err.message });
+    });
+
+    // Fill email fields with valid email containing marker
+    document.querySelectorAll('input[type="email"]').forEach(input => {
+      setInputValue(input, `${marker}@test.com`);
+      filled.push(input.name || input.id || 'email');
+    });
+
+    // Fill URL fields with valid URL containing marker
+    document.querySelectorAll('input[type="url"], input[pattern*="http"]').forEach(input => {
+      setInputValue(input, `http://${marker}.com`);
+      filled.push(input.name || input.id || 'url');
+    });
+
+    // Fill number fields
+    document.querySelectorAll('input[type="number"]').forEach(input => {
+      setInputValue(input, '123');
+      filled.push(input.name || input.id || 'number');
+    });
+
+    console.log('[VulnScope] Auto-filled fields:', filled);
+    
+    return { 
+      success: true, 
+      filled: filled.length,
+      fields: filled 
+    };
+  }
+
+  // Inject payload into form fields
+  function injectPayload(payload) {
+    const injected = [];
+    
+    // Inject into text inputs and textareas
+    document.querySelectorAll('input[type="text"], input:not([type]), textarea').forEach(input => {
+      if (input.type !== 'hidden' && input.type !== 'submit' && input.type !== 'button') {
+        setInputValue(input, payload);
+        injected.push(input.name || input.id || 'unnamed');
+      }
+    });
+
+    // For URL fields, try to inject as part of URL
+    document.querySelectorAll('input[type="url"], input[pattern*="http"]').forEach(input => {
+      // Try different injection methods for URL fields
+      if (payload.startsWith('javascript:') || payload.startsWith('http')) {
+        setInputValue(input, payload);
+      } else {
+        setInputValue(input, `http://test.com?x=${encodeURIComponent(payload)}`);
+      }
+      injected.push(input.name || input.id || 'url');
+    });
+
+    console.log('[VulnScope] Payload injected into:', injected);
+    
+    return { 
+      success: true, 
+      injected: injected.length,
+      fields: injected 
+    };
+  }
+
+  // Set input value using multiple methods for framework compatibility
+  function setInputValue(element, value) {
+    // Native setter
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value') ||
+                       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+    
+    if (descriptor && descriptor.set) {
+      descriptor.set.call(element, value);
     }
-    return true;
-  });
+    
+    element.value = value;
+    element.setAttribute('value', value);
+
+    // Trigger events for frameworks
+    ['input', 'change', 'blur', 'keyup'].forEach(eventType => {
+      try {
+        element.dispatchEvent(new Event(eventType, { bubbles: true }));
+      } catch (e) {}
+    });
+  }
+
+  // Get unique selector for element
+  function getSelector(el) {
+    if (el.id) return `#${el.id}`;
+    if (el.name) return `${el.tagName.toLowerCase()}[name="${el.name}"]`;
+    
+    let path = [];
+    while (el && el.nodeType === Node.ELEMENT_NODE) {
+      let selector = el.tagName.toLowerCase();
+      if (el.id) {
+        path.unshift(`#${el.id}`);
+        break;
+      }
+      let sibling = el;
+      let nth = 1;
+      while (sibling = sibling.previousElementSibling) {
+        if (sibling.tagName === el.tagName) nth++;
+      }
+      if (nth > 1) selector += `:nth-of-type(${nth})`;
+      path.unshift(selector);
+      el = el.parentNode;
+    }
+    return path.join(' > ');
+  }
 
   console.log('[VulnScope] Content script ready');
+
 })();

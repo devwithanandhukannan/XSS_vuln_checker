@@ -2,81 +2,237 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>VulnScope</title>
-  <link rel="stylesheet" href="popup.css">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      width: 360px;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0a0a0f;
+      color: #e0e0e0;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 16px;
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+      border-bottom: 2px solid #ef4444;
+    }
+    .header h1 { font-size: 18px; color: #fff; }
+    .header span { font-size: 10px; color: #ef4444; text-transform: uppercase; letter-spacing: 1px; }
+    .content { padding: 16px; }
+    
+    .target-info {
+      background: #12121a;
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 16px;
+    }
+    .target-info label { 
+      display: block; 
+      font-size: 10px; 
+      color: #888; 
+      text-transform: uppercase; 
+      margin-bottom: 6px; 
+    }
+    .target-url {
+      color: #22c55e;
+      word-break: break-all;
+      font-family: monospace;
+      font-size: 11px;
+      line-height: 1.4;
+    }
+    
+    .quick-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .stat {
+      background: #12121a;
+      border-radius: 8px;
+      padding: 12px;
+      text-align: center;
+    }
+    .stat-value { 
+      font-size: 22px; 
+      font-weight: 700; 
+      color: #fff; 
+      display: block; 
+    }
+    .stat-label { 
+      font-size: 9px; 
+      color: #888; 
+      text-transform: uppercase; 
+    }
+    
+    .btn {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      transition: all 0.2s;
+      margin-bottom: 10px;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+      color: white;
+    }
+    .btn-primary:hover { 
+      transform: translateY(-1px); 
+      box-shadow: 0 4px 15px rgba(239,68,68,0.4); 
+    }
+    .btn-secondary {
+      background: #1a1a25;
+      color: #e0e0e0;
+      border: 1px solid #2a2a3a;
+    }
+    .btn-secondary:hover { 
+      border-color: #ef4444; 
+      background: #252530;
+    }
+    
+    .info-box {
+      background: rgba(59, 130, 246, 0.1);
+      border: 1px solid rgba(59, 130, 246, 0.3);
+      border-radius: 6px;
+      padding: 12px;
+      margin-bottom: 16px;
+      font-size: 11px;
+      color: #93c5fd;
+      line-height: 1.5;
+    }
+    .info-box strong {
+      color: #60a5fa;
+    }
+    
+    .workflow {
+      background: #12121a;
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 16px;
+    }
+    .workflow h3 {
+      font-size: 11px;
+      color: #888;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+    .workflow ol {
+      padding-left: 20px;
+      font-size: 11px;
+      color: #aaa;
+      line-height: 1.8;
+    }
+    .workflow li {
+      margin-bottom: 4px;
+    }
+    
+    .footer {
+      padding: 12px;
+      text-align: center;
+      font-size: 10px;
+      color: #666;
+      border-top: 1px solid #1a1a25;
+    }
+    
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      background: #12121a;
+      border-radius: 6px;
+      margin-bottom: 16px;
+      font-size: 12px;
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #22c55e;
+    }
+  </style>
 </head>
 <body>
-
   <div class="header">
-    <h1>🛡️ VulnScope</h1>
-    <p class="subtitle">XSS Vulnerability Scanner</p>
-  </div>
-
-  <div class="url-box">
-    <label>Target:</label>
-    <div id="targetUrl" class="url-text">Loading...</div>
-  </div>
-
-  <div class="settings">
-    <div class="setting-row">
-      <label>Level:</label>
-      <select id="scanLevel">
-        <option value="quick">Quick</option>
-        <option value="standard" selected>Standard</option>
-        <option value="deep">Deep</option>
-        <option value="expert">Expert</option>
-      </select>
-    </div>
-    <div class="setting-row">
-      <label>Payloads/param:</label>
-      <select id="maxPayloads">
-        <option value="5">5</option>
-        <option value="10" selected>10</option>
-        <option value="20">20</option>
-        <option value="50">50</option>
-      </select>
+    <svg width="32" height="32" viewBox="0 0 48 48" fill="none">
+      <circle cx="24" cy="24" r="22" fill="#1a1a2e" stroke="#ef4444" stroke-width="3"/>
+      <path d="M24 12 L24 28 M24 34 L24 38" stroke="#ef4444" stroke-width="5" stroke-linecap="round"/>
+    </svg>
+    <div>
+      <h1>VulnScope</h1>
+      <span>XSS Context Analyzer v3.0</span>
     </div>
   </div>
-
-  <button id="scanBtn" class="scan-btn">🔍 Start Scan</button>
   
-  <div id="statusBox" class="status-box hidden">
-    <div class="spinner"></div>
-    <span id="statusText">Scanning...</span>
-  </div>
-
-  <div id="progressBox" class="progress-box hidden">
-    <div class="progress-bar">
-      <div id="progressFill" class="progress-fill"></div>
+  <div class="content">
+    <div class="target-info">
+      <label>Current Target</label>
+      <div class="target-url" id="targetUrl">Loading...</div>
     </div>
-    <span id="progressText">0%</span>
-  </div>
-
-  <div id="resultsBox" class="results-box hidden">
-    <div class="summary">
-      <div class="summary-item high"><span id="highCount">0</span> High</div>
-      <div class="summary-item medium"><span id="mediumCount">0</span> Medium</div>
-      <div class="summary-item low"><span id="lowCount">0</span> Low</div>
-      <div class="summary-item info"><span id="infoCount">0</span> Info</div>
+    
+    <div class="status">
+      <span class="status-dot"></span>
+      <span id="statusText">Ready</span>
     </div>
-
-    <div id="findingsList" class="findings-list"></div>
-
-    <div id="statsBox" class="stats-box"></div>
-
-    <button id="exportBtn" class="export-btn">📥 Export Report</button>
+    
+    <div class="quick-stats">
+      <div class="stat">
+        <span class="stat-value" id="inputCount">-</span>
+        <span class="stat-label">Inputs</span>
+      </div>
+      <div class="stat">
+        <span class="stat-value" id="formCount">-</span>
+        <span class="stat-label">Forms</span>
+      </div>
+      <div class="stat">
+        <span class="stat-value" id="paramCount">-</span>
+        <span class="stat-label">URL Params</span>
+      </div>
+    </div>
+    
+    <div class="workflow">
+      <h3>📋 Workflow</h3>
+      <ol>
+        <li>Open the Analyzer Dashboard</li>
+        <li>Take a <strong>BEFORE</strong> snapshot</li>
+        <li>Fill forms with test marker & submit</li>
+        <li>Take an <strong>AFTER</strong> snapshot</li>
+        <li>Analyze to find reflection contexts</li>
+        <li>Use suggested payloads for the detected context</li>
+      </ol>
+    </div>
+    
+    <button class="btn btn-primary" id="openAnalyzerBtn">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M12 20V10M18 20V4M6 20v-4"/>
+      </svg>
+      Open Analyzer Dashboard
+    </button>
+    
+    <button class="btn btn-secondary" id="analyzePageBtn">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
+      </svg>
+      Quick Page Analysis
+    </button>
   </div>
-
-  <div id="noVulns" class="no-vulns hidden">
-    <span class="icon">✅</span>
-    <p>No XSS vulnerabilities found</p>
+  
+  <div class="footer">
+    VulnScope v3.0 - For authorized testing only
   </div>
-
-  <div id="errorBox" class="error-box hidden">
-    <span class="icon">❌</span>
-    <p id="errorText">An error occurred</p>
-  </div>
-
+  
   <script src="popup.js"></script>
 </body>
 </html>

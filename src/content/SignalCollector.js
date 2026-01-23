@@ -1,124 +1,144 @@
-/**
- * SignalCollector - Detects XSS execution
- */
+// VulnScope - Signal Collector
+// Hooks browser APIs to detect REAL XSS execution only
+
 (function() {
   'use strict';
 
-  if (window.__vulnScopeCollector) return;
+  if (window.__vulnscope_signals) return;
 
-  const collector = {
-    xssTriggered: [],
-    markers: new Set(),
+  class SignalCollector {
+    constructor() {
+      this.executionDetected = false;
+      this.executions = [];
+      this.originalFunctions = {};
+      this.initialized = false;
+    }
 
-    // Register a marker to watch for
-    registerMarker(marker) {
-      if (marker) this.markers.add(String(marker));
-    },
+    init() {
+      if (this.initialized) return;
+      
+      try {
+        this.hookAlertFunctions();
+        this.hookEvalFunction();
+        this.initialized = true;
+        console.log('[VulnScope] Signal collector initialized');
+      } catch (e) {
+        console.error('[VulnScope] Signal collector error:', e);
+      }
+    }
 
-    // Record XSS execution
-    recordExecution(value, method) {
-      this.xssTriggered.push({
-        value: String(value).substring(0, 100),
-        method: method,
-        timestamp: Date.now()
+    // Hook alert, confirm, prompt - these are definitive XSS proof
+    hookAlertFunctions() {
+      const self = this;
+      
+      ['alert', 'confirm', 'prompt'].forEach(fn => {
+        try {
+          this.originalFunctions[fn] = window[fn];
+          
+          window[fn] = function(...args) {
+            self.executionDetected = true;
+            self.executions.push({
+              type: 'alert',
+              function: fn,
+              args: args,
+              timestamp: Date.now()
+            });
+            
+            console.log(`[VulnScope] XSS CONFIRMED: ${fn}() called with:`, args);
+            
+            // Notify extension
+            self.notifyExecution({
+              type: 'xss_confirmed',
+              function: fn,
+              args: args
+            });
+            
+            // Suppress dialog during scanning
+            if (fn === 'confirm') return true;
+            if (fn === 'prompt') return '';
+            return undefined;
+          };
+        } catch (e) {}
       });
-      console.warn('[VulnScope] XSS EXECUTED:', method, value);
-    },
+    }
 
-    // Check if value matches any marker
-    checkMarker(value) {
-      const str = String(value);
-      for (const marker of this.markers) {
-        if (str.includes(marker)) {
-          return marker;
-        }
-      }
-      // Also check for common XSS indicators
-      if (str === '1' || str === 'XSS' || str === 'xss') {
-        return str;
-      }
-      return null;
-    },
+    // Hook eval - dangerous function execution
+    hookEvalFunction() {
+      const self = this;
+      
+      try {
+        this.originalFunctions.eval = window.eval;
+        
+        window.eval = function(code) {
+          self.executionDetected = true;
+          self.executions.push({
+            type: 'eval',
+            code: String(code).substring(0, 200),
+            timestamp: Date.now()
+          });
+          
+          console.log('[VulnScope] XSS CONFIRMED: eval() called');
+          
+          self.notifyExecution({
+            type: 'xss_confirmed',
+            function: 'eval',
+            code: String(code).substring(0, 200)
+          });
+          
+          return self.originalFunctions.eval.call(window, code);
+        };
+      } catch (e) {}
+    }
 
-    // Get execution results
+    // Notify extension of confirmed XSS
+    notifyExecution(data) {
+      try {
+        chrome.runtime.sendMessage({
+          action: 'XSS_CONFIRMED',
+          data: {
+            ...data,
+            url: window.location.href,
+            timestamp: Date.now()
+          }
+        }).catch(() => {});
+      } catch (e) {}
+    }
+
+    // Check if XSS was executed
+    wasExecuted() {
+      return this.executionDetected;
+    }
+
+    // Reset for next test
+    resetExecution() {
+      this.executionDetected = false;
+    }
+
+    // Get all executions
     getExecutions() {
-      return this.xssTriggered;
-    },
+      return this.executions;
+    }
 
-    // Clear data
+    // Clear all
     clear() {
-      this.xssTriggered = [];
-      this.markers.clear();
+      this.executionDetected = false;
+      this.executions = [];
     }
-  };
 
-  // Hook alert
-  const _alert = window.alert;
-  window.alert = function(msg) {
-    const marker = collector.checkMarker(msg);
-    if (marker) {
-      collector.recordExecution(msg, 'alert');
+    // Restore original functions
+    destroy() {
+      try {
+        Object.keys(this.originalFunctions).forEach(fn => {
+          if (this.originalFunctions[fn]) {
+            window[fn] = this.originalFunctions[fn];
+          }
+        });
+      } catch (e) {}
     }
-    // Don't actually show alert during scanning
-    console.log('[VulnScope] alert() called:', msg);
-  };
+  }
 
-  // Hook confirm
-  const _confirm = window.confirm;
-  window.confirm = function(msg) {
-    const marker = collector.checkMarker(msg);
-    if (marker) {
-      collector.recordExecution(msg, 'confirm');
-    }
-    console.log('[VulnScope] confirm() called:', msg);
-    return false;
-  };
+  // Initialize
+  window.__vulnscope_signals = new SignalCollector();
+  window.__vulnscope_signals.init();
 
-  // Hook prompt
-  const _prompt = window.prompt;
-  window.prompt = function(msg) {
-    const marker = collector.checkMarker(msg);
-    if (marker) {
-      collector.recordExecution(msg, 'prompt');
-    }
-    console.log('[VulnScope] prompt() called:', msg);
-    return null;
-  };
-
-  // Hook eval
-  const _eval = window.eval;
-  window.eval = function(code) {
-    const marker = collector.checkMarker(code);
-    if (marker) {
-      collector.recordExecution(code, 'eval');
-    }
-    return _eval.apply(window, arguments);
-  };
-
-  // Hook Function constructor
-  const _Function = window.Function;
-  window.Function = function() {
-    const code = Array.from(arguments).join(' ');
-    const marker = collector.checkMarker(code);
-    if (marker) {
-      collector.recordExecution(code, 'Function');
-    }
-    return _Function.apply(window, arguments);
-  };
-  window.Function.prototype = _Function.prototype;
-
-  // Hook document.write
-  const _write = document.write.bind(document);
-  document.write = function(html) {
-    const marker = collector.checkMarker(html);
-    if (marker) {
-      collector.recordExecution(html, 'document.write');
-    }
-    return _write(html);
-  };
-
-  // Expose collector
-  window.__vulnScopeCollector = collector;
-
-  console.log('[VulnScope] SignalCollector ready');
 })();
