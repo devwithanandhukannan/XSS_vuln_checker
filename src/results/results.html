@@ -225,7 +225,11 @@
               </label>
               <label class="checkbox-item">
                 <input type="checkbox" id="scanCanonical" checked>
-                <span>Check canonical link tag</span>
+                <span>Check canonical link tag (accesskey XSS)</span>
+              </label>
+              <label class="checkbox-item">
+                <input type="checkbox" id="testDirectUrl" checked>
+                <span>Test direct URL injection (append payloads to URL)</span>
               </label>
               <label class="checkbox-item">
                 <input type="checkbox" id="followRedirects">
